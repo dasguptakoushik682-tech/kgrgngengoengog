@@ -1,0 +1,6 @@
+{
+  "name": "Vidyasagar Institute",
+  "description": "AI-powered online examination management platform with PDF/image question extraction, bilingual English and Bengali exams, anti-cheating monitoring, auto-evaluation, and merit ranking.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

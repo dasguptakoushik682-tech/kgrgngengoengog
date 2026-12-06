@@ -1,0 +1,354 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Authenticated user account profile and role assignment.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID" },
+        "email": { "type": "string", "description": "Verified Google email" },
+        "displayName": { "type": "string", "description": "Display name" },
+        "role": { "type": "string", "enum": ["admin", "teacher", "student"] },
+        "preferredLanguage": { "type": "string", "enum": ["en", "bn"] },
+        "photoUrl": { "type": "string", "description": "Optional profile photo URL" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["userId", "email", "displayName", "role", "preferredLanguage", "createdAt", "updatedAt"]
+    },
+    "Student": {
+      "title": "Student",
+      "description": "Student registration details including Full Name and Class/Semester.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "fullName": { "type": "string" },
+        "semester": { "type": "string" },
+        "rollNumber": { "type": "string" },
+        "email": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "fullName", "semester", "email", "createdAt", "updatedAt"]
+    },
+    "Teacher": {
+      "title": "Teacher",
+      "description": "Approved teacher account authorized to author and publish exams.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "fullName": { "type": "string" },
+        "department": { "type": "string" },
+        "email": { "type": "string" },
+        "approved": { "type": "boolean" },
+        "photoUrl": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "fullName", "department", "email", "approved", "createdAt", "updatedAt"]
+    },
+    "Admin": {
+      "title": "Admin",
+      "description": "Administrator registry record granting full governance.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "email": { "type": "string" },
+        "fullName": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "email", "fullName", "createdAt"]
+    },
+    "AdminInvite": {
+      "title": "AdminInvite",
+      "description": "Pre-authorized Administrator invite keyed by normalized lowercase email.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string" },
+        "fullName": { "type": "string" },
+        "invitedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "fullName", "invitedBy", "createdAt"]
+    },
+    "Exam": {
+      "title": "Exam",
+      "description": "Bilingual examination header metadata and timer configuration.",
+      "type": "object",
+      "properties": {
+        "titleEn": { "type": "string" },
+        "titleBn": { "type": "string" },
+        "subject": { "type": "string" },
+        "semester": { "type": "string" },
+        "examDate": { "type": "string" },
+        "durationMinutes": { "type": "integer" },
+        "passPercentage": { "type": "integer" },
+        "status": { "type": "string", "enum": ["draft", "published", "locked"] },
+        "teacherId": { "type": "string" },
+        "teacherName": { "type": "string" },
+        "questionCount": { "type": "integer" },
+        "totalMarks": { "type": "integer" },
+        "allowEnglish": { "type": "boolean" },
+        "allowBengali": { "type": "boolean" },
+        "instructionsEn": { "type": "string" },
+        "instructionsBn": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["titleEn", "titleBn", "subject", "semester", "examDate", "durationMinutes", "passPercentage", "status", "teacherId", "teacherName", "questionCount", "totalMarks", "allowEnglish", "allowBengali", "createdAt", "updatedAt"]
+    },
+    "QuestionOption": {
+      "title": "QuestionOption",
+      "description": "Embedded bilingual option (A/B/C/D) within a question.",
+      "type": "object",
+      "properties": {
+        "key": { "type": "string", "enum": ["A", "B", "C", "D"] },
+        "textEn": { "type": "string" },
+        "textBn": { "type": "string" }
+      },
+      "required": ["key", "textEn", "textBn"]
+    },
+    "Question": {
+      "title": "Question",
+      "description": "Bilingual exam question with 4 options and marks. Never stores answer keys.",
+      "type": "object",
+      "properties": {
+        "examId": { "type": "string" },
+        "teacherId": { "type": "string" },
+        "published": { "type": "boolean" },
+        "orderIndex": { "type": "integer" },
+        "questionEn": { "type": "string" },
+        "questionBn": { "type": "string" },
+        "marks": { "type": "integer" },
+        "options": { "type": "array", "description": "Exactly 4 QuestionOption items" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["examId", "teacherId", "published", "orderIndex", "questionEn", "questionBn", "marks", "options", "createdAt", "updatedAt"]
+    },
+    "AnswerKey": {
+      "title": "AnswerKey",
+      "description": "Strictly protected answer key map for an exam. Unreadable by students.",
+      "type": "object",
+      "properties": {
+        "examId": { "type": "string" },
+        "teacherId": { "type": "string" },
+        "answers": { "type": "object", "description": "Map of questionId to A/B/C/D" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["examId", "teacherId", "answers", "createdAt", "updatedAt"]
+    },
+    "Submission": {
+      "title": "Submission",
+      "description": "Student active or submitted exam attempt with anti-cheat lock state.",
+      "type": "object",
+      "properties": {
+        "examId": { "type": "string" },
+        "studentId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "semester": { "type": "string" },
+        "language": { "type": "string", "enum": ["en", "bn"] },
+        "answers": { "type": "object" },
+        "status": { "type": "string", "enum": ["in_progress", "submitted", "locked", "evaluated"] },
+        "violationCount": { "type": "integer" },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "submittedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["examId", "studentId", "studentName", "semester", "language", "answers", "status", "violationCount", "startedAt", "updatedAt"]
+    },
+    "Result": {
+      "title": "Result",
+      "description": "Evaluated student score, percentage, rank, status, and override audit log.",
+      "type": "object",
+      "properties": {
+        "examId": { "type": "string" },
+        "examTitle": { "type": "string" },
+        "subject": { "type": "string" },
+        "studentId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "semester": { "type": "string" },
+        "totalQuestions": { "type": "integer" },
+        "correctCount": { "type": "integer" },
+        "incorrectCount": { "type": "integer" },
+        "originalMarks": { "type": "number" },
+        "finalMarks": { "type": "number" },
+        "totalMarks": { "type": "number" },
+        "percentage": { "type": "number" },
+        "rank": { "type": "integer" },
+        "status": { "type": "string", "enum": ["submitted", "passed", "failed", "locked"] },
+        "published": { "type": "boolean" },
+        "overrideLogs": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["examId", "examTitle", "subject", "studentId", "studentName", "semester", "totalQuestions", "correctCount", "incorrectCount", "originalMarks", "finalMarks", "totalMarks", "percentage", "rank", "status", "published", "overrideLogs", "createdAt", "updatedAt"]
+    },
+    "Violation": {
+      "title": "Violation",
+      "description": "Anti-cheating violation record monitored by Administrators.",
+      "type": "object",
+      "properties": {
+        "examId": { "type": "string" },
+        "examTitle": { "type": "string" },
+        "submissionId": { "type": "string" },
+        "studentId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "semester": { "type": "string" },
+        "violationType": { "type": "string", "enum": ["APP_SWITCH", "SCREEN_EXIT", "WINDOW_MINIMIZED", "BACKGROUNDED"] },
+        "status": { "type": "string", "enum": ["locked", "unlocked", "submitted", "failed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["examId", "examTitle", "submissionId", "studentId", "studentName", "semester", "violationType", "status", "createdAt", "updatedAt"]
+    },
+    "Report": {
+      "title": "Report",
+      "description": "Generated academic performance and ranking report metadata.",
+      "type": "object",
+      "properties": {
+        "reportType": { "type": "string", "enum": ["exam", "student", "subject", "ranking"] },
+        "title": { "type": "string" },
+        "examId": { "type": "string" },
+        "semester": { "type": "string" },
+        "summaryText": { "type": "string" },
+        "totalParticipants": { "type": "integer" },
+        "averagePercentage": { "type": "number" },
+        "highestMarks": { "type": "number" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reportType", "title", "summaryText", "totalParticipants", "averagePercentage", "highestMarks", "createdBy", "createdAt"]
+    },
+    "Ranking": {
+      "title": "Ranking",
+      "description": "Exam-wise and subject-wise merit leaderboard snapshot.",
+      "type": "object",
+      "properties": {
+        "examId": { "type": "string" },
+        "examTitle": { "type": "string" },
+        "subject": { "type": "string" },
+        "semester": { "type": "string" },
+        "studentId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "finalMarks": { "type": "number" },
+        "totalMarks": { "type": "number" },
+        "percentage": { "type": "number" },
+        "examRank": { "type": "integer" },
+        "subjectRank": { "type": "integer" },
+        "published": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["examId", "examTitle", "subject", "semester", "studentId", "studentName", "finalMarks", "totalMarks", "percentage", "examRank", "subjectRank", "published", "updatedAt"]
+    },
+    "Settings": {
+      "title": "Settings",
+      "description": "Global platform configuration for languages, translation, timers, and anti-cheating.",
+      "type": "object",
+      "properties": {
+        "instituteName": { "type": "string" },
+        "defaultDurationMinutes": { "type": "integer" },
+        "allowEnglish": { "type": "boolean" },
+        "allowBengali": { "type": "boolean" },
+        "autoTranslateBilingual": { "type": "boolean" },
+        "preferredLanguage": { "type": "string", "enum": ["en", "bn"] },
+        "antiCheatStrictMode": { "type": "boolean" },
+        "autoLockOnSwitch": { "type": "boolean" },
+        "passPercentage": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["instituteName", "defaultDurationMinutes", "allowEnglish", "allowBengali", "autoTranslateBilingual", "preferredLanguage", "antiCheatStrictMode", "autoLockOnSwitch", "passPercentage", "updatedAt"]
+    },
+    "QuestionBankItem": {
+      "title": "QuestionBankItem",
+      "description": "Reusable subject-wise and semester-wise question bank entry with options and answer key (teachers and admins only).",
+      "type": "object",
+      "properties": {
+        "teacherId": { "type": "string" },
+        "subject": { "type": "string" },
+        "semester": { "type": "string" },
+        "setName": { "type": "string" },
+        "questionEn": { "type": "string" },
+        "questionBn": { "type": "string" },
+        "optionAEn": { "type": "string" },
+        "optionABn": { "type": "string" },
+        "optionBEn": { "type": "string" },
+        "optionBBn": { "type": "string" },
+        "optionCEn": { "type": "string" },
+        "optionCBn": { "type": "string" },
+        "optionDEn": { "type": "string" },
+        "optionDBn": { "type": "string" },
+        "correctOption": { "type": "string", "enum": ["", "A", "B", "C", "D"] },
+        "marks": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["teacherId", "subject", "semester", "setName", "questionEn", "questionBn", "optionAEn", "optionABn", "optionBEn", "optionBBn", "optionCEn", "optionCBn", "optionDEn", "optionDBn", "correctOption", "marks", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "User accounts and role configuration"
+    },
+    "/students/{userId}": {
+      "schema": { "$ref": "#/entities/Student" },
+      "description": "Student registrations (Full Name, Semester)"
+    },
+    "/teachers/{userId}": {
+      "schema": { "$ref": "#/entities/Teacher" },
+      "description": "Approved teacher profiles"
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/Admin" },
+      "description": "Administrator role registry"
+    },
+    "/admin_invites/{inviteEmail}": {
+      "schema": { "$ref": "#/entities/AdminInvite" },
+      "description": "Pre-authorized Administrator email invites"
+    },
+    "/exams/{examId}": {
+      "schema": { "$ref": "#/entities/Exam" },
+      "description": "Examinations created by teachers or admins"
+    },
+    "/exams/{examId}/questions/{questionId}": {
+      "schema": { "$ref": "#/entities/Question" },
+      "description": "Bilingual questions and options for an exam (no answer key)"
+    },
+    "/answer_keys/{examId}": {
+      "schema": { "$ref": "#/entities/AnswerKey" },
+      "description": "Restricted answer key map readable only by teachers and admins"
+    },
+    "/submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/Submission" },
+      "description": "Student exam attempts and answers"
+    },
+    "/results/{resultId}": {
+      "schema": { "$ref": "#/entities/Result" },
+      "description": "Evaluated scores, merit rankings, and marks override audit logs"
+    },
+    "/rankings/{rankingId}": {
+      "schema": { "$ref": "#/entities/Ranking" },
+      "description": "Per-exam and per-subject leaderboard rankings"
+    },
+    "/violations/{violationId}": {
+      "schema": { "$ref": "#/entities/Violation" },
+      "description": "Anti-cheating violation alerts"
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/Report" },
+      "description": "Generated academic reports"
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/Settings" },
+      "description": "Global examination platform settings"
+    },
+    "/question_bank/{itemId}": {
+      "schema": { "$ref": "#/entities/QuestionBankItem" },
+      "description": "Reusable subject-wise and semester-wise question bank accessible strictly by teachers and admins"
+    }
+  }
+}

@@ -1,0 +1,96 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // Global safety net: deny all reads and writes unless explicitly authorized below
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isBootstrappedAdminEmail() {
+      return isSignedIn() &&
+             'email' in request.auth.token &&
+             'email_verified' in request.auth.token &&
+             request.auth.token.email == 'dasguptakoushik682@gmail.com' &&
+             request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdminEmail() ||
+             (isSignedIn() &&
+              firestore.exists(/databases/ai-studio-android-vidyasag-4b19f96c-1702-43d5-affe-4efa8212039d/documents/admins/$(request.auth.uid)));
+    }
+
+    function isTeacher() {
+      return isAdmin() ||
+             (isSignedIn() &&
+              firestore.exists(/databases/ai-studio-android-vidyasag-4b19f96c-1702-43d5-affe-4efa8212039d/documents/teachers/$(request.auth.uid)));
+    }
+
+    function isValidUpload() {
+      return request.resource != null &&
+             request.resource.size > 0 &&
+             request.resource.size <= 25 * 1024 * 1024 &&
+             request.resource.contentType != null &&
+             (request.resource.contentType.matches('application/pdf') ||
+              request.resource.contentType.matches('image/.*') ||
+              request.resource.contentType.matches('text/csv') ||
+              request.resource.contentType.matches('text/plain') ||
+              request.resource.contentType.matches('application/octet-stream'));
+    }
+
+    // Question papers, OCR page scans, camera captures, reports & staff exports:
+    // Strictly Admin & Teacher access (Students NEVER access raw papers or global reports).
+    match /vidyasagar/{category}/{fileName} {
+      allow read: if isSignedIn() &&
+                     category in ['question_papers_pdf', 'ocr_images', 'camera_captures', 'generated_reports', 'exported_pdfs'] &&
+                     (isAdmin() || isTeacher());
+
+      allow create, update: if isSignedIn() &&
+                               category in ['question_papers_pdf', 'ocr_images', 'camera_captures', 'generated_reports', 'exported_pdfs'] &&
+                               (isAdmin() || isTeacher()) &&
+                               isValidUpload();
+
+      allow delete: if isSignedIn() &&
+                       category in ['question_papers_pdf', 'ocr_images', 'camera_captures', 'generated_reports', 'exported_pdfs'] &&
+                       (isAdmin() ||
+                        (isTeacher() &&
+                         category in ['question_papers_pdf', 'ocr_images', 'camera_captures'] &&
+                         resource.metadata != null &&
+                         resource.metadata.ownerId == request.auth.uid));
+    }
+
+    // Optional per-student scoped exports: only the owning student, teachers, or admins
+    match /vidyasagar/student_exports/{userId}/{fileName} {
+      allow read: if isSignedIn() &&
+                     (isAdmin() || isTeacher() || request.auth.uid == userId);
+
+      allow create, update: if isSignedIn() &&
+                               (isAdmin() || request.auth.uid == userId) &&
+                               isValidUpload();
+
+      allow delete: if isSignedIn() &&
+                       (isAdmin() || request.auth.uid == userId);
+    }
+
+    // Profile pictures: any signed-in user can view avatars; owner (Student/Teacher/Admin) or Admin can upload/replace (<= 5MB image)
+    match /vidyasagar/profile_pictures/{userId}/{fileName} {
+      allow read: if isSignedIn();
+
+      allow create, update: if isSignedIn() &&
+                               (isAdmin() || request.auth.uid == userId) &&
+                               request.resource != null &&
+                               request.resource.size > 0 &&
+                               request.resource.size <= 5 * 1024 * 1024 &&
+                               request.resource.contentType != null &&
+                               request.resource.contentType.matches('image/.*');
+
+      allow delete: if isSignedIn() &&
+                       (isAdmin() || request.auth.uid == userId);
+    }
+  }
+}

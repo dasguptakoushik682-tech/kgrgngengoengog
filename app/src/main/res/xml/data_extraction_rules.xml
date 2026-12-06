@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?><!--
+   Sample data extraction rules file; uncomment and customize as necessary.
+   See https://developer.android.com/about/versions/12/backup-restore#xml-changes
+   for details.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="database" path="vidyasagar_institute.db" />
+        <exclude domain="database" path="vidyasagar_institute.db-wal" />
+        <exclude domain="database" path="vidyasagar_institute.db-shm" />
+        <exclude domain="sharedpref" path="staff_auth_prefs.xml" />
+        <exclude domain="sharedpref" path="com.google.firebase.appcheck" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="database" path="vidyasagar_institute.db" />
+        <exclude domain="sharedpref" path="staff_auth_prefs.xml" />
+    </device-transfer>
+</data-extraction-rules>

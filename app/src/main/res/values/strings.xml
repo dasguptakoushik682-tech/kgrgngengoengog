@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">Vidyasagar Institute</string>
+    <string name="institute_tagline">AI-Powered Examination &amp; Merit Platform</string>
+    <string name="staff_passcode_title">Protected Faculty Access</string>
+    <string name="teacher_passcode_subtitle">Enter the Teacher passcode to create, edit, and publish examinations. Teacher credentials never grant Administrator access.</string>
+    <string name="admin_passcode_subtitle">Enter the Administrator passcode for full governance, settings, marks override, and violation resolution.</string>
+    <string name="teacher_passcode_wrong">Incorrect Teacher passcode. Check credentials or wait for cooldown if locked.</string>
+    <string name="admin_passcode_wrong">Incorrect Administrator passcode. Unauthorized escalation is blocked.</string>
+    <string name="cloud_sync_connected">Cloud Sync Connected</string>
+    <string name="cloud_sync_offline">Offline Cache Mode</string>
+</resources>

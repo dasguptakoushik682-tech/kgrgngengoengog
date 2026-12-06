@@ -1,0 +1,645 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything unless explicitly permitted below
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL PRIMITIVES ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isBootstrappedAdminEmail() {
+      return isSignedIn() &&
+             'email' in request.auth.token &&
+             request.auth.token.email == 'dasguptakoushik682@gmail.com' &&
+             request.auth.token.get('email_verified', false) == true;
+    }
+
+    function isInvitedAdminEmail() {
+      return isSignedIn() &&
+             'email' in request.auth.token &&
+             request.auth.token.email is string &&
+             request.auth.token.get('email_verified', false) == true &&
+             exists(/databases/$(database)/documents/admin_invites/$(request.auth.token.email.lower()));
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdminEmail() ||
+             isInvitedAdminEmail() ||
+             (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isTeacher() {
+      return isAdmin() ||
+             (isSignedIn() && exists(/databases/$(database)/documents/teachers/$(request.auth.uid)));
+    }
+
+    function isValidPhotoUrlField(data) {
+      return !('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 1000);
+    }
+
+    // --- VALIDATION HELPERS ---
+    function isValidUser(data) {
+      return data.keys().hasAll(['userId', 'email', 'displayName', 'role', 'preferredLanguage', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['userId', 'email', 'displayName', 'role', 'preferredLanguage', 'photoUrl', 'createdAt', 'updatedAt']) &&
+             isValidId(data.userId) &&
+             data.email is string && data.email.size() <= 200 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+             data.role in ['admin', 'teacher', 'student'] &&
+             data.preferredLanguage in ['en', 'bn'] &&
+             isValidPhotoUrlField(data) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidStudent(data) {
+      return data.keys().hasAll(['userId', 'fullName', 'semester', 'email', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['userId', 'fullName', 'semester', 'rollNumber', 'email', 'photoUrl', 'createdAt', 'updatedAt']) &&
+             isValidId(data.userId) &&
+             data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 100 &&
+             data.semester is string && data.semester.size() >= 1 && data.semester.size() <= 40 &&
+             (!('rollNumber' in data) || (data.rollNumber is string && data.rollNumber.size() <= 40)) &&
+             data.email is string && data.email.size() <= 200 &&
+             isValidPhotoUrlField(data) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTeacher(data) {
+      return data.keys().hasAll(['userId', 'fullName', 'department', 'email', 'approved', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['userId', 'fullName', 'department', 'email', 'approved', 'photoUrl', 'createdAt', 'updatedAt']) &&
+             isValidId(data.userId) &&
+             data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 100 &&
+             data.department is string && data.department.size() >= 1 && data.department.size() <= 80 &&
+             data.email is string && data.email.size() <= 200 &&
+             data.approved is bool &&
+             isValidPhotoUrlField(data) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAdminDoc(data) {
+      return data.keys().hasAll(['userId', 'email', 'fullName', 'createdAt']) &&
+             data.keys().hasOnly(['userId', 'email', 'fullName', 'photoUrl', 'createdAt']) &&
+             isValidId(data.userId) &&
+             data.email is string && data.email.size() <= 200 &&
+             data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 100 &&
+             isValidPhotoUrlField(data) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidAdminInvite(data) {
+      return data.keys().hasAll(['email', 'fullName', 'invitedBy', 'createdAt']) &&
+             data.keys().hasOnly(['email', 'fullName', 'invitedBy', 'createdAt']) &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+             data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 100 &&
+             isValidId(data.invitedBy) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidExam(data) {
+      return data.keys().hasAll(['titleEn', 'titleBn', 'subject', 'semester', 'examDate', 'durationMinutes', 'passPercentage', 'status', 'teacherId', 'teacherName', 'questionCount', 'totalMarks', 'allowEnglish', 'allowBengali', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['titleEn', 'titleBn', 'subject', 'semester', 'examDate', 'durationMinutes', 'passPercentage', 'status', 'teacherId', 'teacherName', 'questionCount', 'totalMarks', 'allowEnglish', 'allowBengali', 'instructionsEn', 'instructionsBn', 'createdAt', 'updatedAt']) &&
+             data.titleEn is string && data.titleEn.size() <= 200 &&
+             data.titleBn is string && data.titleBn.size() <= 300 &&
+             (data.titleEn.size() >= 1 || data.titleBn.size() >= 1) &&
+             (!(data.allowEnglish && data.allowBengali && data.status == 'published') || (data.titleEn.size() >= 1 && data.titleBn.size() >= 1)) &&
+             (!('instructionsEn' in data) || (data.instructionsEn is string && data.instructionsEn.size() <= 2000)) &&
+             (!('instructionsBn' in data) || (data.instructionsBn is string && data.instructionsBn.size() <= 3000)) &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 120 &&
+             data.semester is string && data.semester.size() >= 1 && data.semester.size() <= 40 &&
+             data.examDate is string && data.examDate.size() >= 1 && data.examDate.size() <= 40 &&
+             data.durationMinutes is int && data.durationMinutes >= 1 && data.durationMinutes <= 600 &&
+             data.passPercentage is int && data.passPercentage >= 0 && data.passPercentage <= 100 &&
+             data.status in ['draft', 'published', 'locked'] &&
+             isValidId(data.teacherId) &&
+             data.teacherName is string && data.teacherName.size() >= 1 && data.teacherName.size() <= 100 &&
+             data.questionCount is int && data.questionCount >= 0 && data.questionCount <= 200 &&
+             data.totalMarks is int && data.totalMarks >= 0 && data.totalMarks <= 2000 &&
+             data.allowEnglish is bool &&
+             data.allowBengali is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidOptionMap(opt) {
+      return opt is map &&
+             opt.keys().hasAll(['key', 'textEn', 'textBn']) &&
+             opt.keys().hasOnly(['key', 'textEn', 'textBn']) &&
+             opt.key in ['A', 'B', 'C', 'D'] &&
+             opt.textEn is string && opt.textEn.size() <= 1000 &&
+             opt.textBn is string && opt.textBn.size() <= 1500;
+    }
+
+    function isValidQuestion(data) {
+      return data.keys().hasAll(['examId', 'teacherId', 'published', 'orderIndex', 'questionEn', 'questionBn', 'marks', 'options', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['examId', 'teacherId', 'published', 'orderIndex', 'questionEn', 'questionBn', 'marks', 'options', 'createdAt', 'updatedAt']) &&
+             isValidId(data.examId) &&
+             isValidId(data.teacherId) &&
+             data.published is bool &&
+             data.orderIndex is int && data.orderIndex >= 0 && data.orderIndex <= 500 &&
+             data.questionEn is string && data.questionEn.size() <= 2000 &&
+             data.questionBn is string && data.questionBn.size() <= 3000 &&
+             (data.questionEn.size() >= 1 || data.questionBn.size() >= 1) &&
+             data.marks is int && data.marks >= 1 && data.marks <= 100 &&
+             data.options is list && data.options.size() == 4 &&
+             isValidOptionMap(data.options[0]) &&
+             isValidOptionMap(data.options[1]) &&
+             isValidOptionMap(data.options[2]) &&
+             isValidOptionMap(data.options[3]) &&
+             (data.options[0].textEn.size() >= 1 || data.options[0].textBn.size() >= 1) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAnswerKey(data) {
+      return data.keys().hasAll(['examId', 'teacherId', 'answers', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['examId', 'teacherId', 'answers', 'createdAt', 'updatedAt']) &&
+             isValidId(data.examId) &&
+             isValidId(data.teacherId) &&
+             data.answers is map && data.answers.size() <= 200 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidSubmission(data) {
+      return data.keys().hasAll(['examId', 'studentId', 'studentName', 'semester', 'language', 'answers', 'status', 'violationCount', 'startedAt', 'updatedAt']) &&
+             data.keys().hasOnly(['examId', 'studentId', 'studentName', 'semester', 'language', 'answers', 'status', 'violationCount', 'startedAt', 'submittedAt', 'updatedAt']) &&
+             isValidId(data.examId) &&
+             isValidId(data.studentId) &&
+             data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 100 &&
+             data.semester is string && data.semester.size() >= 1 && data.semester.size() <= 40 &&
+             data.language in ['en', 'bn'] &&
+             data.answers is map && data.answers.size() <= 200 &&
+             data.status in ['in_progress', 'submitted', 'locked', 'evaluated'] &&
+             data.violationCount is int && data.violationCount >= 0 && data.violationCount <= 100 &&
+             data.startedAt is timestamp && data.startedAt <= request.time &&
+             (!('submittedAt' in data) || (data.submittedAt is timestamp && data.submittedAt <= request.time)) &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidResult(data) {
+      return data.keys().hasAll(['examId', 'examTitle', 'subject', 'studentId', 'studentName', 'semester', 'totalQuestions', 'correctCount', 'incorrectCount', 'originalMarks', 'finalMarks', 'totalMarks', 'percentage', 'rank', 'status', 'published', 'overrideLogs', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['examId', 'examTitle', 'subject', 'studentId', 'studentName', 'semester', 'totalQuestions', 'correctCount', 'incorrectCount', 'originalMarks', 'finalMarks', 'totalMarks', 'percentage', 'rank', 'status', 'published', 'overrideLogs', 'createdAt', 'updatedAt']) &&
+             isValidId(data.examId) &&
+             data.examTitle is string && data.examTitle.size() >= 1 && data.examTitle.size() <= 200 &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 120 &&
+             isValidId(data.studentId) &&
+             data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 100 &&
+             data.semester is string && data.semester.size() >= 1 && data.semester.size() <= 40 &&
+             data.totalQuestions is int && data.totalQuestions >= 0 && data.totalQuestions <= 500 &&
+             data.correctCount is int && data.correctCount >= 0 && data.correctCount <= 500 &&
+             data.incorrectCount is int && data.incorrectCount >= 0 && data.incorrectCount <= 500 &&
+             data.originalMarks is number && data.originalMarks >= 0 &&
+             data.finalMarks is number && data.finalMarks >= 0 &&
+             data.totalMarks is number && data.totalMarks >= 0 &&
+             data.percentage is number && data.percentage >= 0 && data.percentage <= 100 &&
+             data.rank is int && data.rank >= 0 && data.rank <= 10000 &&
+             data.status in ['submitted', 'passed', 'failed', 'locked'] &&
+             data.published is bool &&
+             data.overrideLogs is list && data.overrideLogs.size() <= 50 &&
+             (data.overrideLogs.size() == 0 || data.overrideLogs[0] is map) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidViolation(data) {
+      return data.keys().hasAll(['examId', 'examTitle', 'submissionId', 'studentId', 'studentName', 'semester', 'violationType', 'status', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['examId', 'examTitle', 'submissionId', 'studentId', 'studentName', 'semester', 'violationType', 'status', 'createdAt', 'updatedAt']) &&
+             isValidId(data.examId) &&
+             data.examTitle is string && data.examTitle.size() >= 1 && data.examTitle.size() <= 200 &&
+             isValidId(data.submissionId) &&
+             isValidId(data.studentId) &&
+             data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 100 &&
+             data.semester is string && data.semester.size() >= 1 && data.semester.size() <= 40 &&
+             data.violationType in ['APP_SWITCH', 'SCREEN_EXIT', 'WINDOW_MINIMIZED', 'BACKGROUNDED'] &&
+             data.status in ['locked', 'unlocked', 'submitted', 'failed'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll(['reportType', 'title', 'summaryText', 'totalParticipants', 'averagePercentage', 'highestMarks', 'createdBy', 'createdAt']) &&
+             data.keys().hasOnly(['reportType', 'title', 'examId', 'semester', 'summaryText', 'totalParticipants', 'averagePercentage', 'highestMarks', 'createdBy', 'createdAt']) &&
+             data.reportType in ['exam', 'student', 'subject', 'ranking'] &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+             (!('examId' in data) || (data.examId is string && data.examId.size() <= 128)) &&
+             (!('semester' in data) || (data.semester is string && data.semester.size() <= 40)) &&
+             data.summaryText is string && data.summaryText.size() >= 1 && data.summaryText.size() <= 5000 &&
+             data.totalParticipants is int && data.totalParticipants >= 0 && data.totalParticipants <= 10000 &&
+             data.averagePercentage is number && data.averagePercentage >= 0 && data.averagePercentage <= 100 &&
+             data.highestMarks is number && data.highestMarks >= 0 &&
+             isValidId(data.createdBy) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidRanking(data) {
+      return data.keys().hasAll(['examId', 'examTitle', 'subject', 'semester', 'studentId', 'studentName', 'finalMarks', 'totalMarks', 'percentage', 'examRank', 'subjectRank', 'published', 'updatedAt']) &&
+             data.keys().hasOnly(['examId', 'examTitle', 'subject', 'semester', 'studentId', 'studentName', 'finalMarks', 'totalMarks', 'percentage', 'examRank', 'subjectRank', 'published', 'updatedAt']) &&
+             isValidId(data.examId) &&
+             data.examTitle is string && data.examTitle.size() >= 1 && data.examTitle.size() <= 200 &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 120 &&
+             data.semester is string && data.semester.size() >= 1 && data.semester.size() <= 40 &&
+             isValidId(data.studentId) &&
+             data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 100 &&
+             data.finalMarks is number && data.finalMarks >= 0 &&
+             data.totalMarks is number && data.totalMarks >= 0 &&
+             data.percentage is number && data.percentage >= 0 && data.percentage <= 100 &&
+             data.examRank is int && data.examRank >= 0 && data.examRank <= 10000 &&
+             data.subjectRank is int && data.subjectRank >= 0 && data.subjectRank <= 10000 &&
+             data.published is bool &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidSettings(data) {
+      return data.keys().hasAll(['instituteName', 'defaultDurationMinutes', 'allowEnglish', 'allowBengali', 'antiCheatStrictMode', 'autoLockOnSwitch', 'passPercentage', 'updatedAt']) &&
+             data.keys().hasOnly(['instituteName', 'defaultDurationMinutes', 'allowEnglish', 'allowBengali', 'autoTranslateBilingual', 'preferredLanguage', 'antiCheatStrictMode', 'autoLockOnSwitch', 'passPercentage', 'updatedAt']) &&
+             data.instituteName is string && data.instituteName.size() >= 1 && data.instituteName.size() <= 120 &&
+             data.defaultDurationMinutes is int && data.defaultDurationMinutes >= 1 && data.defaultDurationMinutes <= 600 &&
+             data.allowEnglish is bool &&
+             data.allowBengali is bool &&
+             (!('autoTranslateBilingual' in data) || data.autoTranslateBilingual is bool) &&
+             (!('preferredLanguage' in data) || data.preferredLanguage in ['en', 'bn']) &&
+             data.antiCheatStrictMode is bool &&
+             data.autoLockOnSwitch is bool &&
+             data.passPercentage is int && data.passPercentage >= 0 && data.passPercentage <= 100 &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidQuestionBankItem(data) {
+      return data.keys().hasAll(['teacherId', 'subject', 'semester', 'setName', 'questionEn', 'questionBn', 'optionAEn', 'optionABn', 'optionBEn', 'optionBBn', 'optionCEn', 'optionCBn', 'optionDEn', 'optionDBn', 'correctOption', 'marks', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['teacherId', 'subject', 'semester', 'setName', 'questionEn', 'questionBn', 'optionAEn', 'optionABn', 'optionBEn', 'optionBBn', 'optionCEn', 'optionCBn', 'optionDEn', 'optionDBn', 'correctOption', 'marks', 'createdAt', 'updatedAt']) &&
+             isValidId(data.teacherId) &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 120 &&
+             data.semester is string && data.semester.size() >= 1 && data.semester.size() <= 40 &&
+             data.setName is string && data.setName.size() <= 120 &&
+             data.questionEn is string && data.questionEn.size() <= 2000 &&
+             data.questionBn is string && data.questionBn.size() <= 3000 &&
+             (data.questionEn.size() >= 1 || data.questionBn.size() >= 1) &&
+             data.optionAEn is string && data.optionAEn.size() <= 1000 &&
+             data.optionABn is string && data.optionABn.size() <= 1500 &&
+             data.optionBEn is string && data.optionBEn.size() <= 1000 &&
+             data.optionBBn is string && data.optionBBn.size() <= 1500 &&
+             data.optionCEn is string && data.optionCEn.size() <= 1000 &&
+             data.optionCBn is string && data.optionCBn.size() <= 1500 &&
+             data.optionDEn is string && data.optionDEn.size() <= 1000 &&
+             data.optionDBn is string && data.optionDBn.size() <= 1500 &&
+             data.correctOption in ['', 'A', 'B', 'C', 'D'] &&
+             data.marks is int && data.marks >= 1 && data.marks <= 100 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTranslationCache(data) {
+      return data.keys().hasAll(['cacheKey', 'sourceLang', 'targetLang', 'sourceText', 'translatedText', 'engineUsed', 'createdBy', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['cacheKey', 'sourceLang', 'targetLang', 'sourceText', 'translatedText', 'engineUsed', 'createdBy', 'createdAt', 'updatedAt']) &&
+             isValidId(data.cacheKey) &&
+             data.sourceLang in ['en', 'bn'] &&
+             data.targetLang in ['en', 'bn'] &&
+             data.sourceLang != data.targetLang &&
+             data.sourceText is string && data.sourceText.size() >= 1 && data.sourceText.size() <= 2000 &&
+             data.translatedText is string && data.translatedText.size() >= 1 && data.translatedText.size() <= 3000 &&
+             data.engineUsed is string && data.engineUsed.size() >= 1 && data.engineUsed.size() <= 80 &&
+             isValidId(data.createdBy) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- COLLECTIONS ---
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow list: if isSignedIn() && isAdmin();
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       isValidUser(incoming()) &&
+                       (incoming().role == 'student' || isBootstrappedAdminEmail() || isInvitedAdminEmail());
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUser(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (isAdmin() ||
+                        (request.auth.uid == userId &&
+                         incoming().role == existing().role &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredLanguage', 'photoUrl', 'updatedAt'])));
+      allow delete: if isSignedIn() && isValidId(userId) && isAdmin();
+    }
+
+    match /students/{userId} {
+      allow get: if isSignedIn() && (request.auth.uid == userId || isAdmin() || isTeacher());
+      allow list: if isSignedIn() && (isAdmin() || isTeacher());
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       isValidStudent(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidStudent(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (isAdmin() ||
+                        (request.auth.uid == userId &&
+                         (incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'semester', 'rollNumber', 'photoUrl', 'updatedAt']) ||
+                          (existing().email == '' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'semester', 'rollNumber', 'email', 'photoUrl', 'updatedAt'])))));
+      allow delete: if isSignedIn() && isValidId(userId) && isAdmin();
+    }
+
+    match /teachers/{userId} {
+      allow get: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow list: if isSignedIn() && isAdmin();
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isAdmin() &&
+                       incoming().userId == userId &&
+                       isValidTeacher(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidTeacher(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (isAdmin() ||
+                        (request.auth.uid == userId &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['photoUrl', 'updatedAt'])));
+      allow delete: if isSignedIn() && isValidId(userId) && isAdmin();
+    }
+
+    match /admins/{userId} {
+      allow get: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow list: if isSignedIn() && isAdmin();
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       (isAdmin() || (request.auth.uid == userId && (isBootstrappedAdminEmail() || isInvitedAdminEmail()))) &&
+                       incoming().userId == userId &&
+                       isValidAdminDoc(incoming());
+      allow update: if isSignedIn() && isValidId(userId) && isAdmin() && isValidAdminDoc(incoming());
+      allow delete: if isSignedIn() && isValidId(userId) && isAdmin();
+    }
+
+    match /admin_invites/{inviteEmail} {
+      allow get: if isSignedIn() &&
+                    (isAdmin() ||
+                     ('email' in request.auth.token &&
+                      request.auth.token.email is string &&
+                      request.auth.token.email.lower() == inviteEmail));
+      allow list: if isSignedIn() && isAdmin();
+      allow create, update: if isSignedIn() &&
+                               isAdmin() &&
+                               inviteEmail is string &&
+                               inviteEmail.size() >= 3 &&
+                               inviteEmail.size() <= 200 &&
+                               isValidAdminInvite(incoming()) &&
+                               incoming().email == inviteEmail;
+      allow delete: if isSignedIn() && isAdmin();
+    }
+
+    match /exams/{examId} {
+      allow get, list: if isSignedIn() &&
+                          (isAdmin() ||
+                           existing().teacherId == request.auth.uid ||
+                           existing().status in ['published', 'locked']);
+      allow create: if isSignedIn() &&
+                       isValidId(examId) &&
+                       isTeacher() &&
+                       incoming().teacherId == request.auth.uid &&
+                       isValidExam(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(examId) &&
+                       isValidExam(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       (isAdmin() ||
+                        (isTeacher() &&
+                         existing().teacherId == request.auth.uid &&
+                         incoming().teacherId == existing().teacherId));
+      allow delete: if isSignedIn() &&
+                       isValidId(examId) &&
+                       isAdmin();
+
+      match /questions/{questionId} {
+        allow get, list: if isSignedIn() &&
+                            (isAdmin() ||
+                             existing().teacherId == request.auth.uid ||
+                             existing().published == true);
+        allow create: if isSignedIn() &&
+                         isValidId(examId) &&
+                         isValidId(questionId) &&
+                         isTeacher() &&
+                         incoming().examId == examId &&
+                         (isAdmin() || incoming().teacherId == request.auth.uid) &&
+                         isValidQuestion(incoming());
+        allow update: if isSignedIn() &&
+                         isValidId(examId) &&
+                         isValidId(questionId) &&
+                         isValidQuestion(incoming()) &&
+                         incoming().examId == existing().examId &&
+                         incoming().createdAt == existing().createdAt &&
+                         (isAdmin() ||
+                          (isTeacher() &&
+                           existing().teacherId == request.auth.uid &&
+                           incoming().teacherId == existing().teacherId));
+        allow delete: if isSignedIn() &&
+                         isValidId(examId) &&
+                         isValidId(questionId) &&
+                         (isAdmin() || (isTeacher() && existing().teacherId == request.auth.uid));
+      }
+    }
+
+    // Answer keys: STRICTLY invisible to students
+    match /answer_keys/{examId} {
+      allow get, list: if isSignedIn() &&
+                          (isAdmin() ||
+                           (isTeacher() && existing().teacherId == request.auth.uid));
+      allow create: if isSignedIn() &&
+                       isValidId(examId) &&
+                       isTeacher() &&
+                       incoming().examId == examId &&
+                       (isAdmin() || incoming().teacherId == request.auth.uid) &&
+                       isValidAnswerKey(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(examId) &&
+                       isValidAnswerKey(incoming()) &&
+                       incoming().examId == existing().examId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (isAdmin() ||
+                        (isTeacher() &&
+                         existing().teacherId == request.auth.uid &&
+                         incoming().teacherId == existing().teacherId));
+      allow delete: if isSignedIn() &&
+                       isValidId(examId) &&
+                       (isAdmin() || (isTeacher() && existing().teacherId == request.auth.uid));
+    }
+
+    match /submissions/{submissionId} {
+      allow get, list: if isSignedIn() &&
+                          (isAdmin() || isTeacher() || existing().studentId == request.auth.uid);
+      allow create: if isSignedIn() &&
+                       isValidId(submissionId) &&
+                       incoming().studentId == request.auth.uid &&
+                       incoming().status == 'in_progress' &&
+                       incoming().violationCount == 0 &&
+                       isValidSubmission(incoming()) &&
+                       exists(/databases/$(database)/documents/exams/$(incoming().examId));
+      allow update: if isSignedIn() &&
+                       isValidId(submissionId) &&
+                       isValidSubmission(incoming()) &&
+                       incoming().studentId == existing().studentId &&
+                       incoming().examId == existing().examId &&
+                       incoming().startedAt == existing().startedAt &&
+                       (isAdmin() ||
+                        (isTeacher() &&
+                         existing().status == 'submitted' &&
+                         incoming().status == 'evaluated' &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+                        (existing().studentId == request.auth.uid &&
+                         existing().status == 'in_progress' &&
+                         incoming().status in ['in_progress', 'submitted', 'locked'] &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['answers', 'language', 'status', 'violationCount', 'submittedAt', 'updatedAt'])));
+      allow delete: if isSignedIn() && isValidId(submissionId) && isAdmin();
+    }
+
+    match /results/{resultId} {
+      allow get, list: if isSignedIn() &&
+                          (isAdmin() ||
+                           isTeacher() ||
+                           existing().studentId == request.auth.uid);
+      allow create: if isSignedIn() &&
+                       isValidId(resultId) &&
+                       isValidResult(incoming()) &&
+                       (isAdmin() ||
+                        isTeacher() ||
+                        (incoming().studentId == request.auth.uid &&
+                         incoming().status in ['submitted', 'locked'] &&
+                         incoming().published == false &&
+                         incoming().originalMarks == 0 &&
+                         incoming().finalMarks == 0 &&
+                         incoming().rank == 0));
+      allow update: if isSignedIn() &&
+                       isValidId(resultId) &&
+                       isValidResult(incoming()) &&
+                       incoming().studentId == existing().studentId &&
+                       incoming().examId == existing().examId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (isAdmin() ||
+                        (isTeacher() &&
+                         (existing().status == 'submitted' ||
+                          (incoming().originalMarks == existing().originalMarks &&
+                           incoming().finalMarks == existing().finalMarks &&
+                           incoming().overrideLogs == existing().overrideLogs))));
+      allow delete: if isSignedIn() && isValidId(resultId) && isAdmin();
+    }
+
+    match /rankings/{rankingId} {
+      allow get, list: if isSignedIn() &&
+                          (isAdmin() ||
+                           isTeacher() ||
+                           existing().published == true ||
+                           existing().studentId == request.auth.uid);
+      allow create, update: if isSignedIn() &&
+                               isValidId(rankingId) &&
+                               (isAdmin() || isTeacher()) &&
+                               isValidRanking(incoming());
+      allow delete: if isSignedIn() && isValidId(rankingId) && isAdmin();
+    }
+
+    match /violations/{violationId} {
+      allow get, list: if isSignedIn() &&
+                          (isAdmin() || isTeacher() || existing().studentId == request.auth.uid);
+      allow create: if isSignedIn() &&
+                       isValidId(violationId) &&
+                       incoming().studentId == request.auth.uid &&
+                       incoming().status == 'locked' &&
+                       isValidViolation(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(violationId) &&
+                       isAdmin() &&
+                       isValidViolation(incoming()) &&
+                       incoming().studentId == existing().studentId &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if isSignedIn() && isValidId(violationId) && isAdmin();
+    }
+
+    match /reports/{reportId} {
+      allow get, list: if isSignedIn() && (isAdmin() || isTeacher());
+      allow create: if isSignedIn() &&
+                       isValidId(reportId) &&
+                       isTeacher() &&
+                       incoming().createdBy == request.auth.uid &&
+                       isValidReport(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(reportId) &&
+                       isAdmin() &&
+                       isValidReport(incoming()) &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if isSignedIn() && isValidId(reportId) && isAdmin();
+    }
+
+    match /settings/{settingId} {
+      allow get: if isSignedIn();
+      allow list: if isSignedIn() && isAdmin();
+      allow create, update: if isSignedIn() &&
+                               isValidId(settingId) &&
+                               isAdmin() &&
+                               isValidSettings(incoming());
+      allow delete: if false;
+    }
+
+    // Question Bank: STRICTLY teachers and admins only (contains answer keys)
+    match /question_bank/{itemId} {
+      allow get, list: if isSignedIn() && (isAdmin() || isTeacher());
+      allow create: if isSignedIn() &&
+                       isValidId(itemId) &&
+                       isTeacher() &&
+                       incoming().teacherId == request.auth.uid &&
+                       isValidQuestionBankItem(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(itemId) &&
+                       isValidQuestionBankItem(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       (isAdmin() ||
+                        (isTeacher() &&
+                         existing().teacherId == request.auth.uid &&
+                         incoming().teacherId == existing().teacherId));
+      allow delete: if isSignedIn() &&
+                       isValidId(itemId) &&
+                       (isAdmin() || (isTeacher() && existing().teacherId == request.auth.uid));
+    }
+
+    // Shared Translation Cache: signed-in read, Staff (Teachers & Admins) write, Admin delete
+    match /translation_cache/{cacheKey} {
+      allow get, list: if isSignedIn();
+      allow create: if isSignedIn() &&
+                       isValidId(cacheKey) &&
+                       (isAdmin() || isTeacher()) &&
+                       incoming().cacheKey == cacheKey &&
+                       incoming().createdBy == request.auth.uid &&
+                       isValidTranslationCache(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(cacheKey) &&
+                       (isAdmin() || isTeacher()) &&
+                       incoming().cacheKey == cacheKey &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTranslationCache(incoming());
+      allow delete: if isSignedIn() && isValidId(cacheKey) && isAdmin();
+    }
+  }
+}
